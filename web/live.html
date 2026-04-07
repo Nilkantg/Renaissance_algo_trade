@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantForge Live Trading Console</title>
+  <style>
+    :root {
+      --bg: #ebe6d8;
+      --panel: #fffdf7;
+      --line: #d5cbb7;
+      --text: #1d231d;
+      --muted: #6f6d61;
+      --green: #167a5a;
+      --green-soft: #d9f0e5;
+      --orange: #bd6530;
+      --orange-soft: #f8e2d4;
+      --shadow: 0 14px 40px rgba(57, 48, 28, 0.08);
+      --radius: 18px;
+      --mono: "Consolas", "SFMono-Regular", monospace;
+      --sans: "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(22, 122, 90, 0.12), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(189, 101, 48, 0.12), transparent 30%),
+        var(--bg);
+    }
+    .shell { max-width: 1380px; margin: 0 auto; padding: 24px; }
+    .topbar, .card, .agent-card {
+      background: rgba(255, 253, 247, 0.9);
+      border: 1px solid rgba(213, 203, 183, 0.85);
+      box-shadow: var(--shadow);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 24px;
+      border-radius: 24px;
+    }
+    .brand h1 { margin: 0; font-size: 24px; letter-spacing: -0.04em; }
+    .brand h1 span { color: var(--green); }
+    .brand p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+    .status-strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pill, .control-btn, .tab, .chip {
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      background: #f0e9dd;
+    }
+    .pill.live { background: var(--green-soft); color: var(--green); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    .control-btn, .tab {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--text);
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    .tabs { display: flex; gap: 8px; margin: 18px 0; flex-wrap: wrap; }
+    .tab.active {
+      border-color: rgba(22, 122, 90, 0.4);
+      box-shadow: inset 0 0 0 1px rgba(22, 122, 90, 0.08);
+    }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .card, .agent-card {
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .metric-value { font-size: 31px; font-weight: 700; letter-spacing: -0.05em; }
+    .label {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+    }
+    .sub { color: var(--muted); font-size: 13px; }
+    .positive { color: var(--green); }
+    .negative { color: var(--orange); }
+    .dashboard-grid, .orders-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+    }
+    .card-head, .agent-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: baseline;
+      margin-bottom: 16px;
+    }
+    .card-head h2, .agent-top h3 { margin: 0; font-size: 16px; }
+    .card-head span { color: var(--muted); font-size: 12px; }
+    .equity-frame { height: 220px; }
+    svg { width: 100%; height: 100%; }
+    .signal-stack, .agent-grid { display: grid; gap: 12px; }
+    .signal-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 60px;
+      gap: 10px;
+      align-items: center;
+    }
+    .signal-track { height: 10px; border-radius: 999px; background: #e8dfcf; overflow: hidden; }
+    .signal-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--orange), #d8ae54, var(--green));
+    }
+    .agent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+    .agent-description { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .agent-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .stat-box { background: #f0e9dd; border-radius: 12px; padding: 12px; }
+    .stat-box .k { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; text-transform: uppercase; }
+    .stat-box .v { font-size: 16px; font-weight: 700; }
+    .badge { background: var(--green-soft); color: var(--green); font-size: 11px; padding: 4px 10px; border-radius: 999px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 12px 10px; border-bottom: 1px solid #e4dac8; text-align: left; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; }
+    tbody tr:last-child td { border-bottom: none; }
+    .chip { display: inline-flex; align-items: center; justify-content: center; min-width: 70px; padding: 5px 10px; font-size: 11px; }
+    .buy { background: var(--green-soft); color: var(--green); }
+    .sell { background: var(--orange-soft); color: var(--orange); }
+    .symbol { font-weight: 700; letter-spacing: 0.02em; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .empty { padding: 28px 0; color: var(--muted); text-align: center; }
+    .footer-note { margin-top: 16px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 1080px) {
+      .metric-grid, .dashboard-grid, .orders-grid, .agent-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .shell { padding: 14px; }
+      .metric-grid { grid-template-columns: 1fr 1fr; }
+      .signal-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">
+        <h1>Quant<span>Forge</span> Live Trading Console</h1>
+        <p>Live paper-trading dashboard with strategy agents and order book</p>
+      </div>
+      <div class="status-strip">
+        <div class="pill live"><span class="dot"></span><span id="engine-label">Engine Live</span></div>
+        <div class="pill"><span id="clock">--</span></div>
+        <button class="control-btn" id="toggle-play">Pause</button>
+        <button class="control-btn" id="step-play">Step</button>
+        <button class="control-btn" id="reset-play">Restart</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-pane="dashboard">Dashboard</button>
+      <button class="tab" data-pane="agents">Strategy Agents</button>
+      <button class="tab" data-pane="orders">Order Book</button>
+    </div>
+
+    <section class="pane active" id="pane-dashboard">
+      <div class="metric-grid">
+        <div class="card">
+          <div class="label">Portfolio Value</div>
+          <div class="metric-value" id="portfolio-value">--</div>
+          <div class="sub" id="portfolio-change">--</div>
+        </div>
+        <div class="card">
+          <div class="label">Realized P&amp;L</div>
+          <div class="metric-value" id="realized-pnl">--</div>
+          <div class="sub" id="unrealized-pnl">--</div>
+        </div>
+        <div class="card">
+          <div class="label">Active Positions</div>
+          <div class="metric-value" id="active-positions">0</div>
+          <div class="sub" id="open-exposure">--</div>
+        </div>
+        <div class="card">
+          <div class="label">Closed Trades</div>
+          <div class="metric-value" id="closed-trades">0</div>
+          <div class="sub" id="win-rate">--</div>
+        </div>
+      </div>
+
+      <div class="dashboard-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Equity Curve</h2>
+            <span id="curve-label">Loading session</span>
+          </div>
+          <div class="equity-frame">
+            <svg id="equity-chart" viewBox="0 0 800 220" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Live Signal Stack</h2>
+            <span id="signal-label">Current engine snapshot</span>
+          </div>
+          <div class="signal-stack" id="signal-stack"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-head">
+          <h2>Recent Executions</h2>
+          <span id="execution-count">0 fills</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Symbol</th>
+              <th>Side</th>
+              <th>Qty</th>
+              <th>Price</th>
+              <th>Reason</th>
+              <th>P&amp;L Impact</th>
+            </tr>
+          </thead>
+          <tbody id="recent-executions"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="pane" id="pane-agents">
+      <div class="agent-grid" id="agent-grid"></div>
+      <div class="footer-note">Agent cards summarize the running paper engine so you can track momentum, mean reversion, execution, and risk as the session evolves.</div>
+    </section>
+
+    <section class="pane" id="pane-orders">
+      <div class="orders-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Open Positions</h2>
+            <span>Marked to market from the live paper engine</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Qty</th>
+                <th>Entry</th>
+                <th>LTP</th>
+                <th>Unrealized P&amp;L</th>
+              </tr>
+            </thead>
+            <tbody id="positions-body"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Order Book</h2>
+            <span>Executed fills from the paper broker</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Qty</th>
+                <th>Price</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="orders-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const rupee = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+    const state = { snapshot: null, timer: null };
+    const $ = (id) => document.getElementById(id);
+
+    function formatMoney(value) {
+      return rupee.format(value || 0);
+    }
+
+    function formatSignedMoney(value) {
+      const amount = formatMoney(Math.abs(value || 0));
+      return `${value >= 0 ? "+" : "-"}${amount}`;
+    }
+
+    function shortTime(iso) {
+      return new Date(iso).toLocaleString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        day: "2-digit",
+        month: "short"
+      });
+    }
+
+    function setMetricText(id, value, className = "") {
+      const el = $(id);
+      el.textContent = value;
+      el.classList.remove("positive", "negative");
+      if (className) el.classList.add(className);
+    }
+
+    function renderChart(points) {
+      const svg = $("equity-chart");
+      const values = points.map((item) => item.equity);
+      if (!values.length) {
+        svg.innerHTML = "";
+        return;
+      }
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const span = Math.max(max - min, 1);
+      const width = 800;
+      const height = 220;
+      const pathPoints = values.map((value, idx) => {
+        const x = (idx / Math.max(values.length - 1, 1)) * width;
+        const y = height - (((value - min) / span) * 160 + 20);
+        return { x, y };
+      });
+      const path = pathPoints.map((point, idx) => `${idx === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+      const current = pathPoints[pathPoints.length - 1];
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="curveFill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="rgba(22,122,90,0.35)"></stop>
+            <stop offset="100%" stop-color="rgba(22,122,90,0.02)"></stop>
+          </linearGradient>
+        </defs>
+        <path d="${path} L ${width} ${height} L 0 ${height} Z" fill="url(#curveFill)"></path>
+        <path d="${path}" fill="none" stroke="#167a5a" stroke-width="4" stroke-linecap="round"></path>
+        <circle cx="${current.x}" cy="${current.y}" r="6" fill="#fffdf7" stroke="#167a5a" stroke-width="3"></circle>
+      `;
+    }
+
+    function renderSignals(signals) {
+      const target = $("signal-stack");
+      const topSignals = [...signals].sort((a, b) => b.confidence - a.confidence).slice(0, 5);
+      if (!topSignals.length) {
+        target.innerHTML = `<div class="empty">Signals are warming up.</div>`;
+        return;
+      }
+      target.innerHTML = topSignals.map((signal) => `
+        <div class="signal-row">
+          <div>
+            <div class="symbol">${signal.symbol}</div>
+            <div class="sub">${signal.direction >= 0 ? "Long bias" : "Short bias"}</div>
+          </div>
+          <div class="signal-track">
+            <div class="signal-fill" style="width:${Math.max(Math.abs(signal.composite) * 100, 2)}%"></div>
+          </div>
+          <div class="mono">${(signal.confidence * 100).toFixed(1)}%</div>
+        </div>
+      `).join("");
+    }
+
+    function renderExecutions() {
+      const fills = state.snapshot.fills || [];
+      const trades = state.snapshot.trades || [];
+      $("execution-count").textContent = `${fills.length} fills`;
+      const rows = fills.slice(-10).reverse();
+      const tbody = $("recent-executions");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty">No executions yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((fill) => {
+        const matchingTrade = [...trades].reverse().find((trade) => trade.symbol === fill.symbol && trade.exit_time === fill.timestamp);
+        const pnl = matchingTrade ? formatSignedMoney(matchingTrade.net_pnl) : "--";
+        const pnlClass = matchingTrade ? (matchingTrade.net_pnl >= 0 ? "positive" : "negative") : "";
+        return `
+          <tr>
+            <td class="mono">${shortTime(fill.timestamp)}</td>
+            <td class="symbol">${fill.symbol}</td>
+            <td><span class="chip ${fill.side === "BUY" ? "buy" : "sell"}">${fill.side}</span></td>
+            <td>${fill.quantity}</td>
+            <td>${formatMoney(fill.price)}</td>
+            <td>${fill.reason}</td>
+            <td class="${pnlClass}">${pnl}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderAgents() {
+      const snapshot = state.snapshot;
+      const signals = snapshot.signals || [];
+      const strongest = [...signals].sort((a, b) => b.confidence - a.confidence)[0];
+      const portfolio = snapshot.portfolio;
+      const avgMomentum = signals.length ? signals.reduce((sum, item) => sum + item.momentum, 0) / signals.length : 0;
+      const avgMeanRev = signals.length ? signals.reduce((sum, item) => sum + item.mean_reversion, 0) / signals.length : 0;
+      const avgComposite = signals.length ? signals.reduce((sum, item) => sum + item.composite, 0) / signals.length : 0;
+      const config = snapshot.config;
+      const cards = [
+        {
+          title: "Momentum Agent",
+          subtitle: "5/10/20-bar return fusion",
+          body: strongest ? `Leading symbol is ${strongest.symbol} with ${(strongest.confidence * 100).toFixed(1)}% confidence.` : "Waiting for enough bars to activate.",
+          stats: [["Bias", avgMomentum >= 0 ? "Long" : "Short"], ["Strength", avgMomentum.toFixed(3)], ["Leader", strongest ? strongest.symbol : "--"]]
+        },
+        {
+          title: "Mean Reversion Agent",
+          subtitle: "Z-score + RSI + Bollinger confirmation",
+          body: `Composite reversion score is ${avgMeanRev.toFixed(3)} across ${signals.length} tracked symbols.`,
+          stats: [["Mean Rev", avgMeanRev.toFixed(3)], ["Composite", avgComposite.toFixed(3)], ["Threshold", `${(config.min_signal_confidence * 100).toFixed(0)}%`]]
+        },
+        {
+          title: "Execution Agent",
+          subtitle: "Paper broker order handling",
+          body: snapshot.fills.length ? `${snapshot.fills.length} fill(s) captured so far.` : "No fills yet; agent is monitoring signals.",
+          stats: [["Session Fills", snapshot.fills.length], ["Trades Closed", snapshot.trades.length], ["Last Action", snapshot.fills[snapshot.fills.length - 1]?.side || "--"]]
+        },
+        {
+          title: "Risk Agent",
+          subtitle: "Drawdown and concentration watchdog",
+          body: `Drawdown is ${portfolio.drawdown_pct.toFixed(2)}% with ${portfolio.positions.length} active positions.`,
+          stats: [["Drawdown", `${portfolio.drawdown_pct.toFixed(2)}%`], ["Utilization", `${((portfolio.positions.length / Math.max(config.symbols.length, 1)) * 100).toFixed(0)}%`], ["Cash", formatMoney(portfolio.cash)]]
+        }
+      ];
+      $("agent-grid").innerHTML = cards.map((card) => `
+        <article class="agent-card">
+          <div class="agent-top">
+            <div>
+              <h3>${card.title}</h3>
+              <div class="sub">${card.subtitle}</div>
+            </div>
+            <div class="badge">Active</div>
+          </div>
+          <p class="agent-description">${card.body}</p>
+          <div class="agent-stats">
+            ${card.stats.map(([k, v]) => `
+              <div class="stat-box">
+                <span class="k">${k}</span>
+                <span class="v">${v}</span>
+              </div>
+            `).join("")}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function renderPositions() {
+      const tbody = $("positions-body");
+      const positions = state.snapshot.portfolio.positions || [];
+      if (!positions.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">No open positions right now.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = positions.map((position) => `
+        <tr>
+          <td class="symbol">${position.symbol}</td>
+          <td><span class="chip ${position.side === "LONG" ? "buy" : "sell"}">${position.side}</span></td>
+          <td>${position.quantity}</td>
+          <td>${formatMoney(position.entry_price)}</td>
+          <td>${formatMoney(position.mark_price)}</td>
+          <td class="${position.unrealized_pnl >= 0 ? "positive" : "negative"}">${formatSignedMoney(position.unrealized_pnl)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderOrders() {
+      const tbody = $("orders-body");
+      const rows = (state.snapshot.fills || []).slice(-14).reverse();
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">Order book is empty.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((fill) => `
+        <tr>
+          <td class="mono">${shortTime(fill.timestamp)}</td>
+          <td class="symbol">${fill.symbol}</td>
+          <td><span class="chip ${fill.side === "BUY" ? "buy" : "sell"}">${fill.side}</span></td>
+          <td>${fill.quantity}</td>
+          <td>${formatMoney(fill.price)}</td>
+          <td>${fill.reason}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderSnapshot() {
+      const snapshot = state.snapshot;
+      const runtime = snapshot.runtime;
+      const portfolio = snapshot.portfolio;
+      setMetricText("portfolio-value", formatMoney(portfolio.equity));
+      setMetricText("portfolio-change", `${formatSignedMoney(portfolio.equity - snapshot.config.initial_capital)} vs start`, portfolio.equity >= snapshot.config.initial_capital ? "positive" : "negative");
+      setMetricText("realized-pnl", formatSignedMoney(portfolio.realized_pnl), portfolio.realized_pnl >= 0 ? "positive" : "negative");
+      setMetricText("unrealized-pnl", `Open P&L ${formatSignedMoney(portfolio.unrealized_pnl)}`, portfolio.unrealized_pnl >= 0 ? "positive" : "negative");
+      setMetricText("active-positions", String(portfolio.positions.length));
+      setMetricText("open-exposure", `${portfolio.positions.length ? "Positions live" : "All flat"} • drawdown ${portfolio.drawdown_pct.toFixed(2)}%`);
+      setMetricText("closed-trades", String(snapshot.trades.length));
+      const wins = snapshot.trades.filter((trade) => trade.net_pnl > 0).length;
+      const winRate = snapshot.trades.length ? (wins / snapshot.trades.length) * 100 : 0;
+      setMetricText("win-rate", `Win rate ${winRate.toFixed(1)}%`, winRate >= 50 ? "positive" : "negative");
+      $("clock").textContent = runtime.timestamp ? shortTime(runtime.timestamp) : "--";
+      $("curve-label").textContent = `${runtime.frame_index} / ${runtime.total_frames} bars processed`;
+      $("signal-label").textContent = runtime.timestamp ? `Updated ${shortTime(runtime.timestamp)}` : "Waiting for first bar";
+      $("engine-label").textContent = runtime.completed ? "Session Complete" : runtime.playing ? "Engine Live" : "Engine Paused";
+      $("toggle-play").textContent = runtime.playing ? "Pause" : "Play";
+      renderChart(snapshot.equity_history || []);
+      renderSignals(snapshot.signals || []);
+      renderExecutions();
+      renderAgents();
+      renderPositions();
+      renderOrders();
+    }
+
+    async function fetchState() {
+      const response = await fetch("/api/state");
+      state.snapshot = await response.json();
+      renderSnapshot();
+    }
+
+    async function sendControl(action) {
+      const response = await fetch(`/api/control?action=${action}`);
+      state.snapshot = await response.json();
+      renderSnapshot();
+    }
+
+    async function boot() {
+      await fetchState();
+      state.timer = setInterval(fetchState, 850);
+    }
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((node) => node.classList.remove("active"));
+        document.querySelectorAll(".pane").forEach((node) => node.classList.remove("active"));
+        tab.classList.add("active");
+        $("pane-" + tab.dataset.pane).classList.add("active");
+      });
+    });
+
+    $("toggle-play").addEventListener("click", () => sendControl("toggle"));
+    $("step-play").addEventListener("click", () => sendControl("step"));
+    $("reset-play").addEventListener("click", () => sendControl("reset"));
+
+    boot();
+  </script>
+</body>
+</html>
